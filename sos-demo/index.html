@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Tourist Safety — Offline SOS Demo</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="stylesheet" href="styles.css">
+    <!-- Optional Leaflet Map CSS/JS (Falls back gracefully offline) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header & Status Bar -->
+        <header class="app-header">
+            <div class="brand">
+                <h1>Smart Tourist Safety</h1>
+                <span class="subtitle">Offline-First SOS Demo</span>
+            </div>
+            <div id="network-badge" class="status-badge online">
+                <span class="pulse-dot"></span>
+                <span id="network-indicator-text">ONLINE</span>
+            </div>
+        </header>
+
+        <!-- Navigation Link to Local Dispatcher Demo -->
+        <div style="text-align: right;">
+            <a href="authority.html" class="nav-link">📋 Open Local Offline Dispatcher View →</a>
+        </div>
+
+        <!-- Configuration & Auth Credentials Card -->
+        <div class="card">
+            <div class="card-title">
+                <span>🔐 Auth & Configuration</span>
+            </div>
+            <div class="input-group">
+                <label for="auth-token-input">Supabase JWT Access Token:</label>
+                <input type="password" id="auth-token-input" placeholder="Paste Bearer JWT Token here...">
+            </div>
+            <div class="input-group">
+                <label for="tourist-id-input">Tourist UUID:</label>
+                <input type="text" id="tourist-id-input" value="eee6684b-dee5-4471-bfd0-00b9a7ee9b66">
+            </div>
+            <div class="input-group">
+                <label for="api-url-input">FastAPI Base URL:</label>
+                <input type="text" id="api-url-input" value="http://localhost:8000/api/v1">
+            </div>
+            <div style="display: flex; gap: 8px; margin-top: 8px;">
+                <button class="btn btn-secondary" onclick="sosApp.saveConfigToStorage()">Save Credentials</button>
+                <button class="btn btn-primary" onclick="sosApp.triggerAutoSync()">Sync Queued SOS Now</button>
+            </div>
+        </div>
+
+        <!-- Last Known Location Card -->
+        <div class="card">
+            <div class="card-title">
+                <span>📍 Last Known Location</span>
+                <button class="btn btn-secondary" id="btn-refresh-gps" style="padding: 4px 10px; font-size: 0.75rem;" onclick="sosApp.refreshGPS()">Refresh GPS</button>
+            </div>
+            <div class="location-grid">
+                <div class="location-item">
+                    <span>Latitude</span>
+                    <strong id="loc-lat">Not saved</strong>
+                </div>
+                <div class="location-item">
+                    <span>Longitude</span>
+                    <strong id="loc-lng">Not saved</strong>
+                </div>
+                <div class="location-item">
+                    <span>Accuracy</span>
+                    <strong id="loc-acc">N/A</strong>
+                </div>
+                <div class="location-item">
+                    <span>Timestamp</span>
+                    <strong id="loc-time">N/A</strong>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main SOS Trigger Button Card -->
+        <div class="card sos-section">
+            <div class="sos-button-wrapper">
+                <button id="btn-sos-trigger" class="sos-btn" onclick="sosApp.startSOSCountdown()">
+                    🚨 SOS
+                    <span class="subtext">PRESS FOR HELP</span>
+                </button>
+            </div>
+            <p id="sos-feedback-msg" style="font-size: 0.85rem; font-weight: 600; color: #f8fafc; min-height: 24px;"></p>
+        </div>
+
+        <!-- 5-Second Countdown Overlay -->
+        <div id="countdown-overlay" class="countdown-overlay hidden">
+            <div style="text-align: center;">
+                <h2 style="font-size: 1.2rem; color: #fff; margin-bottom: 8px;">ACTIVATING SOS...</h2>
+                <p style="font-size: 0.85rem; color: var(--text-muted);">Press CANCEL if triggered by mistake</p>
+            </div>
+            <div id="countdown-number" class="countdown-number">5</div>
+            <button class="btn btn-cancel" onclick="sosApp.cancelSOSCountdown()">CANCEL</button>
+        </div>
+
+        <!-- Active / Queued SOS Display Card -->
+        <div id="active-sos-card" class="card sos-active-card hidden">
+            <div class="sos-banner-header">
+                <span style="font-weight: 700; font-size: 0.9rem;">🚨 ACTIVE SOS STATUS</span>
+                <span id="sos-card-status-badge" class="sos-status-tag queued">QUEUED OFFLINE</span>
+            </div>
+            <div style="font-size: 0.85rem; display: flex; flex-direction: column; gap: 6px;">
+                <div><strong>Location Source:</strong> <span id="sos-card-source-badge" style="color: #38bdf8; font-weight: 600;">LIVE</span></div>
+                <div><strong>Coordinates:</strong> <span id="sos-card-coords" style="font-family: monospace;">19.076000, 72.877700</span></div>
+                <div><strong>Local SOS UUID:</strong> <span id="sos-card-local-id" style="font-family: monospace; font-size: 0.75rem; color: var(--text-muted);">...</span></div>
+                <div><strong>Server SOS ID:</strong> <span id="sos-card-server-id" style="font-family: monospace; font-size: 0.75rem; color: #10b981;">Pending Sync</span></div>
+                <p id="sos-card-message" style="margin-top: 8px; color: var(--text-muted); font-style: italic;"></p>
+            </div>
+            <div id="map"></div>
+        </div>
+
+        <!-- Debug / Diagnostics Panel (Step 17) -->
+        <div class="card debug-panel">
+            <div class="card-title">
+                <span>🛠 System Diagnostics</span>
+            </div>
+            <div class="debug-row">
+                <span>NETWORK:</span>
+                <span id="dbg-network" class="debug-val">ONLINE</span>
+            </div>
+            <div class="debug-row">
+                <span>LAST KNOWN LOCATION:</span>
+                <span id="dbg-last-loc" class="debug-val">NOT PRESENT</span>
+            </div>
+            <div class="debug-row">
+                <span>INDEXEDDB:</span>
+                <span id="dbg-idb" class="debug-val">WORKING</span>
+            </div>
+            <div class="debug-row">
+                <span>QUEUED SOS COUNT:</span>
+                <span id="dbg-queue" class="debug-val">0</span>
+            </div>
+            <div class="debug-row">
+                <span>BACKEND AUTH:</span>
+                <span id="dbg-backend" class="debug-val">CHECKING</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="db.js"></script>
+    <script src="location.js"></script>
+    <script src="api.js"></script>
+    <script src="app.js"></script>
+    <script>
+        // Register Service Worker for PWA Offline Caching
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js')
+                    .then(reg => console.log('Service Worker registered:', reg.scope))
+                    .catch(err => console.warn('Service Worker registration failed:', err));
+            });
+        }
+    </script>
+</body>
+</html>

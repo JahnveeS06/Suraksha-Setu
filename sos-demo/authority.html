@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Tourist Safety — Local Offline Dispatcher</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app-container" style="max-width: 720px;">
+        <header class="app-header">
+            <div class="brand">
+                <h1>Local Offline Dispatcher</h1>
+                <span class="subtitle">OFFLINE DEMO — LOCAL QUEUE VIEW</span>
+            </div>
+            <div id="network-badge" class="status-badge online">
+                <span class="pulse-dot"></span>
+                <span id="network-indicator-text">ONLINE</span>
+            </div>
+        </header>
+
+        <div style="text-align: left; margin-top: 8px;">
+            <a href="index.html" class="nav-link">← Back to SOS Main Trigger Page</a>
+        </div>
+
+        <div class="card" style="border-left: 4px solid var(--yellow-primary);">
+            <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+                ⚠️ <strong>Demonstration Notice:</strong> Because the device may have no network connection, a remote authority cannot receive alerts over the internet. This local dispatcher page demonstrates that the SOS alert has been securely created, captured, and persisted in IndexedDB while offline.
+            </p>
+        </div>
+
+        <div class="card">
+            <div class="card-title">
+                <span>📋 Persisted Local SOS Queue</span>
+                <button class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.75rem;" onclick="loadLocalDispatcherData()">Refresh Data</button>
+            </div>
+
+            <div class="authority-table-wrapper">
+                <table class="authority-table">
+                    <thead>
+                        <tr>
+                            <th>Local SOS ID</th>
+                            <th>Triggered At</th>
+                            <th>Location</th>
+                            <th>Source</th>
+                            <th>Status</th>
+                            <th>Server SOS ID</th>
+                        </tr>
+                    </thead>
+                    <tbody id="queue-table-body">
+                        <tr>
+                            <td colspan="6" style="text-align: center; color: var(--text-muted);">Loading local IndexedDB queue records...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card debug-panel">
+            <div class="card-title">
+                <span>📊 Queue Summary</span>
+            </div>
+            <div class="debug-row">
+                <span>TOTAL QUEUED RECORD COUNT:</span>
+                <span id="summary-total" class="debug-val">0</span>
+            </div>
+            <div class="debug-row">
+                <span>PENDING OFFLINE SYNC:</span>
+                <span id="summary-pending" class="debug-val">0</span>
+            </div>
+            <div class="debug-row">
+                <span>SYNCED WITH BACKEND:</span>
+                <span id="summary-synced" class="debug-val">0</span>
+            </div>
+        </div>
+    </div>
+
+    <script src="db.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", async () => {
+            updateNetworkStatusUI();
+            window.addEventListener("online", updateNetworkStatusUI);
+            window.addEventListener("offline", updateNetworkStatusUI);
+
+            try {
+                await window.sosDB.initDB();
+                await loadLocalDispatcherData();
+            } catch (e) {
+                console.error("Error initializing dispatcher data:", e);
+            }
+        });
+
+        function updateNetworkStatusUI() {
+            const isOnline = navigator.onLine;
+            const badge = document.getElementById("network-badge");
+            const indicator = document.getElementById("network-indicator-text");
+
+            if (badge && indicator) {
+                if (isOnline) {
+                    badge.className = "status-badge online";
+                    indicator.textContent = "ONLINE";
+                } else {
+                    badge.className = "status-badge offline";
+                    indicator.textContent = "OFFLINE";
+                }
+            }
+        }
+
+        async function loadLocalDispatcherData() {
+            const tbody = document.getElementById("queue-table-body");
+            const totalEl = document.getElementById("summary-total");
+            const pendingEl = document.getElementById("summary-pending");
+            const syncedEl = document.getElementById("summary-synced");
+
+            const records = await window.sosDB.getAllSOSRecords();
+
+            if (!records || records.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted);">No SOS records stored in local IndexedDB.</td></tr>`;
+                if (totalEl) totalEl.textContent = "0";
+                if (pendingEl) pendingEl.textContent = "0";
+                if (syncedEl) syncedEl.textContent = "0";
+                return;
+            }
+
+            let pendingCount = 0;
+            let syncedCount = 0;
+
+            tbody.innerHTML = records.map(r => {
+                if (r.status === "SYNCED") syncedCount++;
+                else pendingCount++;
+
+                const coords = (r.latitude !== null && r.longitude !== null)
+                    ? `${Number(r.latitude).toFixed(4)}, ${Number(r.longitude).toFixed(4)}`
+                    : 'Unavailable';
+
+                const statusTag = r.status === "SYNCED"
+                    ? `<span class="sos-status-tag synced">SYNCED</span>`
+                    : `<span class="sos-status-tag queued">QUEUED OFFLINE</span>`;
+
+                return `
+                    <tr>
+                        <td style="font-family: monospace; font-size: 0.75rem;">${r.local_sos_id.substring(0, 8)}...</td>
+                        <td>${new Date(r.triggered_at).toLocaleTimeString()}</td>
+                        <td>${coords}</td>
+                        <td style="color: #38bdf8; font-weight: 600;">${(r.location_source || 'UNAVAILABLE').toUpperCase()}</td>
+                        <td>${statusTag}</td>
+                        <td style="font-family: monospace; font-size: 0.75rem; color: #10b981;">${r.server_sos_id ? r.server_sos_id.substring(0, 8) + '...' : 'Pending'}</td>
+                    </tr>
+                `;
+            }).join("");
+
+            if (totalEl) totalEl.textContent = records.length;
+            if (pendingEl) pendingEl.textContent = pendingCount;
+            if (syncedEl) syncedEl.textContent = syncedCount;
+        }
+    </script>
+</body>
+</html>
