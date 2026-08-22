@@ -97,7 +97,11 @@ export const ActualGoogleMap: React.FC<ActualGoogleMapProps> = ({
   // Fallback Google Map View using Google Maps embed query + custom crowd/route overlays
   // Google Map embed URL with dynamic query / coordinates
   const searchLocation = destination ? encodeURIComponent(destination) : `${center.lat},${center.lng}`;
-  const embedUrl = `https://maps.google.com/maps?q=${searchLocation}&t=${mapMode}&z=${zoom}&ie=UTF8&iwloc=&output=embed`;
+  let embedUrl = `https://maps.google.com/maps?q=${searchLocation}&t=${mapMode}&z=${zoom}&ie=UTF8&iwloc=&output=embed`;
+  
+  if (origin && destination) {
+    embedUrl = `https://maps.google.com/maps?saddr=${encodeURIComponent(origin)}&daddr=${encodeURIComponent(destination)}&t=${mapMode}&z=${zoom}&ie=UTF8&iwloc=&output=embed`;
+  }
 
   return (
     <div className="relative w-full rounded-2xl overflow-hidden border-2 border-slate-300 shadow-sm bg-slate-900" style={{ height }}>

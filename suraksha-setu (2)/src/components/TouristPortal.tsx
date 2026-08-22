@@ -40,7 +40,8 @@ import {
   Send,
   Hotel,
   Bot,
-  Loader2
+  Loader2,
+  Edit2
 } from 'lucide-react';
 import { Language, TouristProfile, ItineraryItem, ChatMessage, BroadcastAlert, GeoFenceZone, SosStepState } from '../types';
 import { i18n } from '../data/i18n';
@@ -266,6 +267,7 @@ export const TouristPortal: React.FC<TouristPortalProps> = ({
   const [newDate, setNewDate] = useState('2026-08-15');
   const [newHotel, setNewHotel] = useState('');
   const [newActivities, setNewActivities] = useState('');
+  const [editingItineraryId, setEditingItineraryId] = useState<string | null>(null);
 
   // Add destination to Itinerary from Crowd Heatmap recommendation
   const handleAddItineraryDestination = (destName: string) => {
@@ -442,7 +444,22 @@ export const TouristPortal: React.FC<TouristPortalProps> = ({
     if (authenticatedUser) {
       setAuthenticatedUser({ ...authenticatedUser, locationConsent: 'granted' });
     }
-    setShowConsentModal(false);
+    
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          console.log("Location enabled successfully:", pos);
+          setShowConsentModal(false);
+        },
+        (err) => {
+          console.warn("Location permission error:", err);
+          setShowConsentModal(false);
+        },
+        { enableHighAccuracy: true }
+      );
+    } else {
+      setShowConsentModal(false);
+    }
   };
 
   const handleDeclineConsent = () => {
@@ -483,16 +500,28 @@ export const TouristPortal: React.FC<TouristPortalProps> = ({
       status = 'Weather Advisory';
     }
 
-    const newItem: ItineraryItem = {
-      id: `itin-${Date.now()}`,
-      destination: newDest,
-      date: newDate,
-      hotel: newHotel || 'Booked Homestay / Hotel',
-      activities: newActivities || 'Sightseeing & Local Travel',
-      safetyStatus: status
-    };
+    if (editingItineraryId) {
+      setItinerary(itinerary.map(item => item.id === editingItineraryId ? {
+        ...item,
+        destination: newDest,
+        date: newDate,
+        hotel: newHotel || 'Booked Homestay / Hotel',
+        activities: newActivities || 'Sightseeing & Local Travel',
+        safetyStatus: status
+      } : item));
+      setEditingItineraryId(null);
+    } else {
+      const newItem: ItineraryItem = {
+        id: `itin-${Date.now()}`,
+        destination: newDest,
+        date: newDate,
+        hotel: newHotel || 'Booked Homestay / Hotel',
+        activities: newActivities || 'Sightseeing & Local Travel',
+        safetyStatus: status
+      };
+      setItinerary([newItem, ...itinerary]);
+    }
 
-    setItinerary([newItem, ...itinerary]);
     setNewDest('');
     setNewHotel('');
     setNewActivities('');
@@ -1200,7 +1229,7 @@ export const TouristPortal: React.FC<TouristPortalProps> = ({
                     zoom={12}
                     origin={routeOrigin}
                     destination={routeDest}
-                    height="230px"
+                    height="400px"
                     geofenceZones={MOCK_GEOFENCE_ZONES}
                     activeZoneId={activeGeoFenceZone.id}
                     markers={[
@@ -1236,7 +1265,7 @@ export const TouristPortal: React.FC<TouristPortalProps> = ({
                     }`}
                   >
                     <Calendar className="w-3.5 h-3.5 text-[#138808]" />
-                    <span>Itinerary Planner</span>
+                    <span>{t.tabItinerary}</span>
                   </button>
 
                   <button
@@ -1259,7 +1288,7 @@ export const TouristPortal: React.FC<TouristPortalProps> = ({
                       <div>
                         <h3 className="text-sm font-black text-[#0B2447] flex items-center gap-1.5">
                           <Calendar className="w-4 h-4 text-[#138808]" />
-                          <span>Interactive Itinerary & Hazard Evaluation</span>
+                          <span>{t.tabItinerary}</span>
                         </h3>
                         <p className="text-[11px] text-slate-500 font-medium">
                           Manage destinations and stays evaluated against real-time hazard alerts.
@@ -1312,9 +1341,34 @@ export const TouristPortal: React.FC<TouristPortalProps> = ({
                             <span>Hotel: <strong>{item.hotel}</strong></span>
                           </div>
 
-                          <p className="text-[11px] text-slate-500 italic">
-                            Activities: {item.activities}
-                          </p>
+                          <div className="flex justify-between items-center mt-2 pt-2 border-t border-slate-100">
+                            <p className="text-[11px] text-slate-500 italic flex-1">
+                              Activities: {item.activities}
+                            </p>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() => {
+                                  setEditingItineraryId(item.id);
+                                  setNewDest(item.destination);
+                                  setNewDate(item.date);
+                                  setNewHotel(item.hotel);
+                                  setNewActivities(item.activities);
+                                  setShowAddItineraryModal(true);
+                                }}
+                                className="p-1.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-600 transition"
+                                title="Edit destination"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteItinerary(item.id)}
+                                className="p-1.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 transition"
+                                title="Delete destination"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -1369,7 +1423,7 @@ export const TouristPortal: React.FC<TouristPortalProps> = ({
                 <div>
                   <h3 className="text-lg font-black text-[#0B2447] flex items-center gap-2">
                     <Calendar className="w-5 h-5 text-[#138808]" />
-                    <span>Interactive Itinerary & Safety Checker</span>
+                    <span>{t.tabItinerary}</span>
                   </h3>
                   <p className="text-xs text-slate-500 font-medium mt-0.5">
                     Manage trip destinations and hotel stays with AI-powered hazard evaluation.
@@ -1432,6 +1486,20 @@ export const TouristPortal: React.FC<TouristPortalProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 self-end md:self-center">
+                      <button
+                        onClick={() => {
+                          setEditingItineraryId(item.id);
+                          setNewDest(item.destination);
+                          setNewDate(item.date);
+                          setNewHotel(item.hotel);
+                          setNewActivities(item.activities);
+                          setShowAddItineraryModal(true);
+                        }}
+                        className="p-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 text-xs transition"
+                        title="Edit destination"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
                       <button
                         onClick={() => handleDeleteItinerary(item.id)}
                         className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs transition"
